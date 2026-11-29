@@ -1,4 +1,3 @@
-
 import asyncio
 import flet as ft
 
@@ -22,7 +21,8 @@ def main(page: ft.Page):
                 "en": ["A) London", "B) Paris", "C) Madrid", "D) Ottawa"],
                 "es": ["A) Londres", "B) París", "C) Madrid", "D) Ottawa"]
             },
-            "correcta": 3
+            "correcta": 3,
+            "imagen": "canadaflag.webp"
         },
         {
             "pregunta": {
@@ -33,7 +33,8 @@ def main(page: ft.Page):
                 "en": ["A) Five", "B) Four", "C) Seven", "D) Eight"],
                 "es": ["A) Cinco", "B) Cuatro", "C) Siete", "D) Ocho"]
             },
-            "correcta": 2
+            "correcta": 2,
+            "imagen": "calendar.webp"
         },
         {
             "pregunta": {
@@ -44,7 +45,8 @@ def main(page: ft.Page):
                 "en": ["A) Mars", "B) Venus", "C) Jupiter", "D) Earth"],
                 "es": ["A) Marte", "B) Venus", "C) Júpiter", "D) Tierra"]
             },
-            "correcta": 0
+            "correcta": 0,
+            "imagen": "marte.webp"
         },
         {
             "pregunta": {
@@ -55,7 +57,8 @@ def main(page: ft.Page):
                 "en": ["A) 8", "B) 9", "C) 26", "D) 12"],
                 "es": ["A) 8", "B) 9", "C) 26", "D) 12"]
             },
-            "correcta": 2
+            "correcta": 2,
+            "imagen": "26.jpg"
         },
         {
             "pregunta": {
@@ -66,7 +69,8 @@ def main(page: ft.Page):
                 "en": ["A) Tiger", "B) Lion", "C) Elephant", "D) Bear"],
                 "es": ["A) Tigre", "B) León", "C) Elefante", "D) Oso"]
             },
-            "correcta": 1
+            "correcta": 1,
+            "imagen": "Lion.webp"
         }
     ]
 
@@ -77,6 +81,8 @@ def main(page: ft.Page):
     segundos = 10
     reloj_activo = False
     turno_id = 0
+    revelado_id = 0
+    imagen_revelada = False
     idioma = "en"
     juego_iniciado = False
     juego_finalizado = False
@@ -191,6 +197,38 @@ def main(page: ft.Page):
         height=10
     )
 
+    # Signo de interrogación e imagen centrada con bordecito
+    signo_interrogacion = ft.Text(
+        "?",
+        size=72,
+        weight=ft.FontWeight.BOLD,
+        color="#2563EB"
+    )
+
+    imagen_pregunta = ft.Image(
+        src="",
+        width=300,
+        height=175,
+        fit=ft.BoxFit.CONTAIN,
+        visible=False
+    )
+
+    contenedor_imagen = ft.Container(
+        content=ft.Stack(
+            controls=[signo_interrogacion, imagen_pregunta],
+            alignment=ft.Alignment.CENTER
+        ),
+        width=320,
+        height=195,
+        alignment=ft.Alignment.CENTER,
+        bgcolor="#F8FAFC",
+        padding=8,
+        border_radius=16,
+        border=ft.Border.all(2, "#BFDBFE"),
+        clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        visible=False
+    )
+
     # Pregunta y mensaje
     pregunta = ft.Text(
         textos[idioma]["ready"],
@@ -203,6 +241,7 @@ def main(page: ft.Page):
     mensaje = ft.Text(
         "",
         size=16,
+        weight=ft.FontWeight.BOLD,
         color="#263B70",
         text_align=ft.TextAlign.CENTER
     )
@@ -247,9 +286,24 @@ def main(page: ft.Page):
         )
     )
 
-    # Actualizar textos según el idioma
+    # Revela la imagen después de unos segundos mostrando "?"
+    async def revelar_imagen(identificador: int, espera: float = 1.5):
+        nonlocal imagen_revelada
+
+        await asyncio.sleep(espera)
+
+        if identificador != revelado_id or not juego_iniciado or juego_finalizado:
+            return
+
+        imagen_revelada = True
+        signo_interrogacion.visible = False
+        imagen_pregunta.visible = True
+        page.update()
+
+    # Actualizar textos e imagen según el idioma y estado
     def actualizar_idioma():
         t = textos[idioma]
+        total_puntos = len(preguntas) * 10
 
         titulo.value = t["titulo"]
         descripcion.value = t["descripcion"]
@@ -258,7 +312,7 @@ def main(page: ft.Page):
             t["english"] if idioma == "es" else t["spanish"]
         )
 
-        marcador.value = f"{t['score']}: {puntos} / 50"
+        marcador.value = f"{t['score']}: {puntos} / {total_puntos}"
         boton_inicio.content = t["start"]
         siguiente.content = t["next"]
         play_again.content = t["again"]
@@ -267,9 +321,17 @@ def main(page: ft.Page):
             pregunta.value = t["completed"]
             progreso.value = t["finished"]
             reloj.value = t["time_finished"]
+            contenedor_imagen.visible = False
+            opciones.controls.clear()
+            mensaje.value = f"{t['final_score']}: {puntos} / {total_puntos}"
+            mensaje.color = "#16A34A"
 
         elif juego_iniciado:
             pregunta.value = preguntas[indice_actual]["pregunta"][idioma]
+            imagen_pregunta.src = preguntas[indice_actual]["imagen"]
+            contenedor_imagen.visible = True
+            signo_interrogacion.visible = not imagen_revelada
+            imagen_pregunta.visible = imagen_revelada
 
             progreso.value = (
                 f"{t['question']} {indice_actual + 1} "
@@ -324,8 +386,10 @@ def main(page: ft.Page):
 
         else:
             pregunta.value = t["ready"]
-            progreso.value = f"{t['question']} 0 {t['of']} 5"
+            progreso.value = f"{t['question']} 0 {t['of']} {len(preguntas)}"
             reloj.value = f"⏳ 10 {t['seconds']}"
+            contenedor_imagen.visible = False
+            mensaje.value = ""
 
         page.update()
 
@@ -370,7 +434,7 @@ def main(page: ft.Page):
             page.update()
 
             if segundos == 0:
-                terminar_pregunta(False, tiempo_agotado=True)
+                await terminar_pregunta(False, tiempo_agotado=True)
                 break
 
     # Iniciar reloj
@@ -390,24 +454,30 @@ def main(page: ft.Page):
 
     # Mostrar pregunta
     def mostrar_pregunta():
-        nonlocal indice_actual, pregunta_respondida, resultado
+        nonlocal indice_actual, pregunta_respondida, resultado, imagen_revelada, revelado_id
 
         indice_actual = numero
         pregunta_respondida = False
         resultado = None
+        imagen_revelada = False
+        revelado_id += 1
+        id_actual = revelado_id
 
         actualizar_idioma()
         iniciar_reloj()
+        page.run_task(revelar_imagen, id_actual, 1.5)
 
         page.update()
 
     # Finalizar pregunta
-    def terminar_pregunta(es_correcta, tiempo_agotado=False):
+    async def terminar_pregunta(es_correcta, tiempo_agotado=False):
         nonlocal numero, puntos
-        nonlocal pregunta_respondida, resultado, juego_finalizado
+        nonlocal pregunta_respondida, resultado, juego_finalizado, revelado_id
 
         detener_reloj()
+        revelado_id += 1
         pregunta_respondida = True
+        es_ultima = numero >= len(preguntas) - 1
 
         if tiempo_agotado:
             resultado = "timeout"
@@ -419,21 +489,23 @@ def main(page: ft.Page):
         else:
             resultado = "wrong"
 
-        barra_puntos.value = puntos / 50
-
-        if numero < len(preguntas) - 1:
-            siguiente.disabled = False
-            siguiente.visible = True
-
-        else:
-            juego_finalizado = True
-            siguiente.visible = False
-            play_again.visible = True
-
-        numero += 1
-
+        barra_puntos.value = puntos / (len(preguntas) * 10)
         actualizar_idioma()
         page.update()
+
+        if not es_ultima:
+            siguiente.disabled = False
+            siguiente.visible = True
+            numero += 1
+            page.update()
+        else:
+            await asyncio.sleep(1.1)
+            juego_finalizado = True
+            contenedor_imagen.visible = False
+            siguiente.visible = False
+            play_again.visible = True
+            actualizar_idioma()
+            page.update()
 
     # Comprobar respuesta
     def verificar_respuesta(e):
@@ -446,7 +518,7 @@ def main(page: ft.Page):
             preguntas[indice_actual]["correcta"]
         ]
 
-        terminar_pregunta(seleccion == correcta)
+        page.run_task(terminar_pregunta, seleccion == correcta)
 
     # Iniciar partida
     def iniciar_juego(e):
@@ -459,7 +531,7 @@ def main(page: ft.Page):
         juego_iniciado = True
         juego_finalizado = False
 
-        marcador.value = f"{textos[idioma]['score']}: 0 / 50"
+        marcador.value = f"{textos[idioma]['score']}: 0 / {len(preguntas) * 10}"
         barra_puntos.value = 0
 
         boton_inicio.visible = False
@@ -500,6 +572,7 @@ def main(page: ft.Page):
             barra_tiempo,
             ft.Container(height=10),
             pregunta,
+            contenedor_imagen,
             opciones,
             mensaje,
             ft.Container(height=5),
@@ -531,4 +604,4 @@ def main(page: ft.Page):
     )
 
 
-ft.run(main)
+ft.run(main, assets_dir="assets")
